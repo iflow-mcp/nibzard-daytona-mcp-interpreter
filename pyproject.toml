@@ -1,5 +1,5 @@
 [project]
-name = "daytona-mcp-interpreter"
+name = "iflow-mcp_nibzard-daytona-mcp-interpreter"
 version = "0.1.1"
 description = "A Daytona MCP server for Python code interpretation"
 readme = "README.md"
@@ -9,12 +9,16 @@ dependencies = [
     "pydantic>=2.10.6",
     "python-dotenv>=1.0.1",
     "httpx>=0.24.0",
-    "daytona-sdk>=0.10.5",
+    "daytona-sdk>=0.10.5,<0.11.0",
+    "daytona-api-client>=0.14.0,<0.15.0",
 ]
 
 [project.scripts]
-daytona-interpreter = "daytona_mcp_interpreter.server:main"
+daytona-interpreter = "daytona_mcp_interpreter.server:cli"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/daytona_mcp_interpreter"]

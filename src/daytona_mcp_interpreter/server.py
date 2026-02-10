@@ -1748,78 +1748,11 @@ except Exception:
             except Exception as e:
                 self.logger.warning(f"Error listing/cleaning workspaces at startup: {e}")
 
-            # Only initialize workspace once at the beginning of the run
-            # and don't initialize workspace in each stdio_server context
-            try:
-                await self.initialize_workspace()
-            except Exception as e:
-                # Special handling for quota errors to make them more visible
-                if "CPU quota exceeded" in str(e):
-                    error_message = [
-                        "\n\n======= DAYTONA ERROR =======",
-                        "CPU quota exceeded on Daytona server. To resolve this issue:",
-                        "1. Log into your Daytona account and delete unused workspaces",
-                        "2. Or upgrade your Daytona plan for higher CPU quota"
-                    ]
-
-                    # Try automatic cleanup of old workspaces first
-                    try:
-                        error_message.append("\nAttempting automatic cleanup of workspaces older than 1 day...")
-                        cleaned, errors, remaining = cleanup_stale_workspaces(self.daytona, max_age_days=1, logger=self.logger)
-
-                        if cleaned > 0:
-                            error_message.append(f"Successfully cleaned up {cleaned} old workspaces.")
-                            error_message.append("Retrying workspace creation...")
-
-                            # Try again to create the workspace
-                            try:
-                                await self.initialize_workspace()
-                                error_message.append("Workspace created successfully after cleanup!")
-                                error_message.append("============================\n")
-                                print("\n".join(error_message), file=sys.stderr)
-                                # If we reach here, we succeeded - continue with the run
-                                self.logger.info("Workspace initialization succeeded after cleanup")
-                                # Skip straight to server startup
-                            except Exception as retry_error:
-                                error_message.append(f"Retry failed after cleanup: {retry_error}")
-                                # Continue with normal error flow
-                        else:
-                            error_message.append(f"No old workspaces found to clean up ({remaining} workspaces remain).")
-                    except Exception as cleanup_error:
-                        error_message.append(f"Automatic cleanup failed: {cleanup_error}")
-
-                    # If we're still here, the initialization failed even after cleanup
-                    # Try to list existing workspaces to help user identify what to clean up manually
-                    try:
-                        workspaces = self.daytona.list()
-                        if workspaces:
-                            error_message.append("\nExisting workspaces:")
-                            for ws in workspaces:
-                                created_info = ""
-                                if hasattr(ws, 'created_at'):
-                                    if isinstance(ws.created_at, (int, float)):
-                                        # Convert timestamp to readable date
-                                        from datetime import datetime
-                                        created_info = datetime.fromtimestamp(ws.created_at).strftime('%Y-%m-%d %H:%M:%S')
-                                    else:
-                                        created_info = str(ws.created_at)
-                                error_message.append(f"- {ws.id} (created: {created_info or 'unknown'})")
-                    except Exception as list_error:
-                        self.logger.warning(f"Failed to list workspaces: {list_error}")
-                        error_message.append("\nCould not list existing workspaces due to an error.")
-
-                    error_message.append("============================\n")
-                    full_message = "\n".join(error_message)
-                    print(full_message, file=sys.stderr)  # Print to stderr for visibility
-                    self.logger.error(full_message)
-
-                    # Only re-raise if we don't have a workspace (meaning cleanup didn't work)
-                    if not self.workspace:
-                        raise
-                else:
-                    # For non-quota errors, always re-raise
-                    raise
-
+            # Delay workspace initialization to first tool call
+            # This allows server to start and respond to initialize/list_tools requests
+            # without requiring a valid Daytona API connection at startup
+            # Workspace will be initialized lazily when first tool is called
+            
             # Now run the MCP server
             async with stdio_server() as streams:
                 try:
@@ -3190,4 +3123,7 @@ async def main():
 
 
 if __name__ == "__main__":
+    asyncio.run(main())
+def cli():
+    """Synchronous entry point for console scripts."""
     asyncio.run(main())
